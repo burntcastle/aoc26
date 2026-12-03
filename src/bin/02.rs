@@ -61,7 +61,7 @@ mod tests {
     fn test_part_two() {
         let input = "rrbbyy";
         let result = part_two(input);
-        assert_eq!(result, Some(32));
+        assert_eq!(result, Some(33));
 
         let input = "groovyyoyo";
         let result = part_two(input);

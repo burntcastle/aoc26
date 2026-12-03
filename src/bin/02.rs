@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 advent_of_code::solution!(2);
 
 const PATTERN: [char; 6] = ['r', 'o', 'y', 'g', 'b', 'v'];
@@ -23,27 +25,30 @@ pub fn part_one(input: &str) -> Option<u64> {
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
-    let counts: Vec<(char, usize)> = PATTERN
-        .iter()
-        .map(|c| (*c, input.chars().filter(|p| p == c).count()))
-        .collect();
+    let mut map = HashMap::new();
+    for c in PATTERN {
+        let num = input.chars().filter(|p| *p == c).count();
+        if num > 0 {
+            map.insert(c, num);
+        }
+    }
 
-    // count the number of times we move between two of the same direction
-    let steps: usize = counts
-        .iter()
-        .filter(|(_, n)| *n > 0)
-        .map(|(_, n)| (n - 1) * PATTERN.len())
-        .sum::<usize>()
-        + PATTERN.len();
-
-    // now we find out how many unique numbers
-    let unique: usize = counts.iter().filter(|(_, n)| *n > 0).count() - 1;
-
-    // count how many are empty
-    let interim: usize = counts.iter().filter(|(_, n)| *n == 0).count();
-
-    // add up the steps, if all directions are used then the maximum path is a hop of length 5, if we're missing a direction then its a hop of 4 and so on...
-    let total: usize = steps + unique * 5 - interim;
+    // We reverse the pattern to make sure we take the longest route. However, we need to move the first direction from the front to the back; as that is where we start.
+    let mut pattern = PATTERN.to_vec();
+    // Add it to the back.
+    pattern.push(*pattern.first().unwrap());
+    pattern.reverse();
+    // And remove the original.
+    pattern.pop();
+    let mut total = 0;
+    let mut last_char = 'r';
+    for c in pattern {
+        if let Some(num) = map.get(&c) {
+            total += (num - 1) * PATTERN.len();
+            total += distance(last_char, c);
+            last_char = c;
+        }
+    }
     Some(total as u64)
 }
 
@@ -59,7 +64,7 @@ mod tests {
 
     #[test]
     fn test_part_two() {
-        let input = "rrbbyy";
+        let input = "vrvbvg";
         let result = part_two(input);
         assert_eq!(result, Some(33));
 

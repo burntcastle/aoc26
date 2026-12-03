@@ -1,111 +1,50 @@
-use std::collections::HashMap;
-
 advent_of_code::solution!(2);
 
-const PATTERN: &str = "roygbv";
-const PATTERN_LEN: usize = PATTERN.len();
+const PATTERN: [char; 6] = ['r', 'o', 'y', 'g', 'b', 'v'];
 
-fn char_location_map() -> HashMap<char, usize> {
-    PATTERN
-        .chars()
-        .enumerate()
-        .map(|(p, x)| (x, p))
-        .collect()
+fn distance(a: char, b: char) -> usize {
+    let a = PATTERN.iter().position(|x| *x == a).unwrap();
+    let b = PATTERN.iter().position(|x| *x == b).unwrap();
+
+    if a < b {
+        b - a
+    } else if a == b {
+        PATTERN.len()
+    } else {
+        b + PATTERN.len() - a
+    }
 }
 
 pub fn part_one(input: &str) -> Option<u64> {
-    let repeating = char_location_map();
-    let instructions: Vec<_> = input.chars().collect();
-    let num_instructions = PATTERN_LEN;
-    let mut total: usize = 0;
-
-    let mut this = 0;
-    // Just steps through the instructions and handles sort of the wrapping math.
-    for next in instructions.iter() {
-        let next = repeating.get(next).unwrap();
-        let step = if *next > this {
-            next - this
-        } else {
-            next + (num_instructions - this)
-        };
-        total += step;
-        this = *next;
-    }
-
+    let (total, _) = input
+        .chars()
+        .fold((0, 'r'), |(total, p), n| (total + distance(p, n), n));
     Some(total as u64)
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
-    let repeating = char_location_map();
+    let counts: Vec<(char, usize)> = PATTERN
+        .iter()
+        .map(|c| (*c, input.chars().filter(|p| p == c).count()))
+        .collect();
 
-    // Build up a HashMap of the number of each direction.
-    let mut counts = HashMap::new();
+    // count the number of times we move between two of the same direction
+    let steps: usize = counts
+        .iter()
+        .filter(|(_, n)| *n > 0)
+        .map(|(_, n)| (n - 1) * PATTERN.len())
+        .sum::<usize>()
+        + PATTERN.len();
 
-    for c in input.chars() {
-        let &idx = repeating.get(&c).unwrap();
-        match counts.get(&idx) {
-            Some(val) => {
-                counts.insert(idx, val + 1);
-            }
-            None => {
-                counts.insert(idx, 1);
-            }
-        }
-    }
+    // now we find out how many unique numbers
+    let unique: usize = counts.iter().filter(|(_, n)| *n > 0).count() - 1;
 
-    // Keep track of total, previous, and current directions.
-    let mut total = 0;
-    let mut previous = 0;
-    let mut current = 0;
+    // count how many are empty
+    let interim: usize = counts.iter().filter(|(_, n)| *n == 0).count();
 
-    //Now we keep looping through the directions, picking the first direction each time.
-    loop {
-        let to_remove = current;
-        if counts.is_empty() {
-            break;
-        }
-        match counts.get(&current) {
-            Some(v) => {
-                // Find the gap from the last location to the current one.
-                let mut gap = gap(previous, current);
-                // This is just a hack to get around the very first instance.
-                if gap == 0 {
-                    gap = 6;
-                }
-
-                // Add up the number of full steps, so that is from same direction to same direction.
-                let steps = (v - 1) * 6;
-
-                total += gap + steps;
-                previous = current;
-
-                // And choose the next direction, which is always the furthest from the current, even if it has zero entries; the none arm below will count for that.
-                current = next_char(current);
-            }
-            None => {
-                current = next_char(current);
-            }
-        }
-        // Remove where we visited.
-        let _ = counts.remove(&to_remove);
-    }
-
+    // add up the steps, if all directions are used then the maximum path is a hop of length 5, if we're missing a direction then its a hop of 4 and so on...
+    let total: usize = steps + unique * 5 - interim;
     Some(total as u64)
-}
-
-fn gap(one: usize, two: usize) -> usize {
-    if two >= one {
-        two - one
-    } else {
-        PATTERN_LEN - one + two
-    }
-}
-fn next_char(current: usize) -> usize {
-    if current == 0 {
-        PATTERN_LEN - 1
-    } else {
-        current - 1
-    }
 }
 
 #[cfg(test)]

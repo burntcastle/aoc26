@@ -40,7 +40,7 @@ pub fn part_one(input: &str) -> Option<u64> {
             // Step through the barcode one pattern length at a time.
             loop {
                 // We've got to the end of the barcode without hitting an error.
-                if start >= finish  {
+                if start >= finish {
                     total += n;
                     break 'line;
                 }
@@ -54,7 +54,6 @@ pub fn part_one(input: &str) -> Option<u64> {
                     }
                     Err(()) => break,
                 }
-
             }
         }
     }
@@ -62,7 +61,10 @@ pub fn part_one(input: &str) -> Option<u64> {
 }
 
 pub fn part_two(input: &str) -> Option<u64> {
-    let input = input.lines().fold(String::new(), |mut acc, n| {acc.push_str(n); acc});
+    let input = input.lines().fold(String::new(), |mut acc, n| {
+        acc.push_str(n);
+        acc
+    });
     part_one(&input)
 }
 

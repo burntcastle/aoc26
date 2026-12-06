@@ -209,11 +209,14 @@ pub fn part_two(input: &str) -> Option<String> {
     // We now iterate over all of the candidate locations, seeing until we find one that is compatible with both.
     for c_target in &candidate_target {
         for c_corner_one in &candidate_corner_one {
+            // Check compatibility.
             if mh_distance(*c_corner_one, *c_target) == distance(corner_one, TARGET, &map) {
                 res.insert(*c_target);
             }
         }
     }
+
+    // Just make sure we only got one answer; if we've picked the wrong corner, we will find we've got a whole collection of different answers.
     if res.len() == 1 {
         let (x, y) = res.iter().next().unwrap();
         return Some(format!("{},{}", x, y));

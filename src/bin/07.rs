@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::{collections::{HashMap, HashSet}, thread, time::{self, Duration}};
 
 advent_of_code::solution!(7);
 
@@ -8,6 +8,15 @@ enum Instr {
     From((i64, i64), String),
     Between(String, String),
 }
+// impl Instr{
+//     fn do_instr(&self,x:usize,y:usize) -> (usize, usize){
+//          match self {
+//             Instr::At(c) => InstrTwo::At(*c),
+//             Instr::Between(a, b) => InstrTwo::Between(a.clone(), b.clone()),
+//             Instr::From(c, a) => InstrTwo::From(*c, a.clone()),
+//         }
+//     }
+// }
 
 #[derive(Hash, PartialEq, Eq, Debug)]
 enum InstrTwo {
@@ -83,29 +92,23 @@ fn recurse(label: &str, map: &HashMap<String, Instr>) -> (i64, i64) {
     val
 }
 
-fn recurse_new(label: &str, map: &HashMap<String, InstrTwo>) -> (i64, i64) {
+fn recurse2(label: &str, map: &HashMap<String, Instr>,locations: &mut HashMap<String, (i64, i64)>) -> (i64, i64) {
     let node = map.get(label).expect(&format!("Could not find: {}", label));
-    println!("Looking for {} - {:?}", label, node);
     let val = match node {
-        InstrTwo::At((x, y)) => (*x, *y),
-        InstrTwo::Between(a, b) => {
-            let a = recurse_new(a, map);
-            let b = recurse_new(b, map);
+        Instr::At((x, y)) => (*x, *y),
+        Instr::Between(a, b) => {
+            let a = recurse(a, map);
+            let b = recurse(b, map);
             let c = (a.0 - (a.0 - b.0) / 2, a.1 - (a.1 - b.1) / 2);
             c
         }
-        InstrTwo::From((x, y), a) => {
-            let a = recurse_new(a, map);
+        Instr::From((x, y), a) => {
+            let a = recurse(a, map);
             let b = (a.0 + x, a.1 + y);
             b
         }
-        InstrTwo::Extends(a, b) => {
-            let a = recurse_new(a, map);
-            let b = recurse_new(b, map);
-            let c = (2 * a.0 - b.0, 2 * a.1 - b.1);
-            c
-        }
     };
+    locations.insert(label.to_string(), val.clone());
     val
 }
 
@@ -116,43 +119,85 @@ pub fn part_one(input: &str) -> Option<String> {
 }
 
 pub fn part_two(input: &str) -> Option<String> {
+    let target = "X".to_string();
+    let mut total = HashSet::new();
+
     let map = parse(input);
-    let mut new_map = HashMap::new();
-    // let mut relies = HashMap::new();
+
+    let mut locations: HashMap<String, (i64, i64)> = HashMap::new();
+    recurse2("SHOVEL", &map, &mut locations);
     for (k, v) in map.iter() {
         // add to new one
+        total.insert(k.clone());
         match v {
             Instr::At((x, y)) => {
-                new_map.insert(k.clone(), InstrTwo::from_instr(v));
+                locations.insert(k.clone(), (*x, *y));
             }
             Instr::Between(a, b) => {
-                if !map.contains_key(a) {
-                    new_map.insert(a.clone(), InstrTwo::Extends(k.clone(), b.clone()));
-                }
-                if !map.contains_key(b) {
-                    new_map.insert(b.clone(), InstrTwo::Extends(k.clone(), a.clone()));
-                }
+                total.insert(a.clone());
+                total.insert(b.clone());
             }
-            Instr::From((x, y), a) => {
-                if !map.contains_key(a) {
-                    new_map.insert(a.clone(), InstrTwo::From((-x, -y), k.clone()));
-                }
+            Instr::From(_, a) => {
+                total.insert(a.clone());
             }
         }
     }
-    // let mut n = 0;
-    // for k in keys{
-    //     if !map.contains_key(k){
-    //         println!("{}",k);
-    //         n+=1;
-    //     }
-    // }
-    // println!("UNK: {}",n);
 
-    let location = recurse_new("X", &new_map);
-    println!("{:?}", location);
+    loop {
+        // let mut relies = HashMap::new();
+        for (key, v) in map.iter() {
+            // add to new one
+            match v {
+                Instr::At((_x, _y)) => {
+                    // unreachable!("Should not get here");
+                }
+                Instr::Between(a, b) => {
+                    let k_loc = locations.get(key).cloned();
+                    let a_loc = locations.get(a).cloned();
+                    let b_loc = locations.get(b).cloned();
 
-    return Some(format!("{},{}", location.0, location.1));
+                    // solve simple
+                    if let Some(a) = a_loc
+                        && let Some(b) = b_loc
+                        && let None = k_loc
+                    {
+                        let c = (a.0 - (a.0 - b.0) / 2, a.1 - (a.1 - b.1) / 2);
+                        locations.insert(key.clone(), c);
+                    }
+
+                    if let Some(k) = k_loc
+                        && let Some(b) = b_loc
+                        && let None = a_loc
+                    {
+                        let a_loc = (2 * k.0 - b.0, 2 * k.1 - b.1);
+                        locations.insert(a.clone(), a_loc);
+                    }
+
+                    if let Some(k) = k_loc
+                        && let Some(a) = a_loc
+                        && let None = b_loc
+                    {
+                        let b_loc = (2 * k.0 - a.0, 2 * k.1 - a.1);
+                        locations.insert(b.clone(), b_loc);
+                    }
+                }
+                Instr::From((x, y), a) => {
+                    if let Some((x1, y1)) = locations.get(a) {
+                        locations.insert(key.clone(), (x + x1, y + y1));
+                    }
+                    if let Some((x1, y1)) = locations.get(key) {
+                        locations.insert(key.clone(), (x1 - x, y1 - y));
+                    }
+                }
+            }
+            if let Some((x, y)) = locations.get(&target) {
+                return Some(format!("{},{}", x, y));
+            }
+            // thread::sleep(Duration::from_millis(10));
+            println!("Found:{}", total.len()-locations.len());
+        }
+    }
+
     None
 }
 

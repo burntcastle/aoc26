@@ -9,6 +9,23 @@ enum Instr {
     Between(String, String),
 }
 
+#[derive(Hash, PartialEq, Eq, Debug)]
+enum InstrTwo {
+    At((i64, i64)),
+    From((i64, i64), String),
+    Between(String, String),
+    Extends(String, String),
+}
+impl InstrTwo {
+    fn from_instr(instr: &Instr) -> InstrTwo {
+        match instr {
+            Instr::At(c) => InstrTwo::At(*c),
+            Instr::Between(a, b) => InstrTwo::Between(a.clone(), b.clone()),
+            Instr::From(c, a) => InstrTwo::From(*c, a.clone()),
+        }
+    }
+}
+
 // fn
 
 fn to_coords(input: &str) -> (i64, i64) {
@@ -66,91 +83,74 @@ fn recurse(label: &str, map: &HashMap<String, Instr>) -> (i64, i64) {
     val
 }
 
+fn recurse_new(label: &str, map: &HashMap<String, InstrTwo>) -> (i64, i64) {
+    let node = map.get(label).expect(&format!("Could not find: {}", label));
+    println!("Looking for {} - {:?}", label, node);
+    let val = match node {
+        InstrTwo::At((x, y)) => (*x, *y),
+        InstrTwo::Between(a, b) => {
+            let a = recurse_new(a, map);
+            let b = recurse_new(b, map);
+            let c = (a.0 - (a.0 - b.0) / 2, a.1 - (a.1 - b.1) / 2);
+            c
+        }
+        InstrTwo::From((x, y), a) => {
+            let a = recurse_new(a, map);
+            let b = (a.0 + x, a.1 + y);
+            b
+        }
+        InstrTwo::Extends(a, b) => {
+            let a = recurse_new(a, map);
+            let b = recurse_new(b, map);
+            let c = (2 * a.0 - b.0, 2 * a.1 - b.1);
+            c
+        }
+    };
+    val
+}
+
 pub fn part_one(input: &str) -> Option<String> {
     let map = parse(input);
     let location = recurse("SHOVEL", &map);
     return Some(format!("{},{}", location.0, location.1));
 }
 
-fn recurse_with_gaps(label: &str, map: &HashMap<String, Instr>, unk: Vec<String>) -> Vec<String> {
-    println!("{}", label);
-    match map.get(label) {
-        Some(node) => {
-            let val = match node {
-                Instr::At((x, y)) => return unk,
-                Instr::Between(a, b) => {
-                    let mut a = recurse_with_gaps(a, map, unk.clone());
-                    let b = recurse_with_gaps(b, map, unk.clone());
-                    a.extend(b);
-                    return a;
-                }
-                Instr::From((x, y), a) => {
-                    let a = recurse_with_gaps(a, map, unk.clone());
-
-                    return a;
-                }
-            };
-        }
-        None => {
-            let mut unk = unk.clone();
-            unk.push(label.to_string());
-            return unk;
-        }
-    }
-}
-
-// fn recurse2(label: &str, map: &HashMap<String, Instr>) -> (i64, i64) {
-//     let node = map.get(label).expect(&format!("Could not find: {}", label));
-//     match map.get(label) {
-//         Some(node) => {
-//             let val = match node {
-//                 Instr::At((x, y)) => (*x, *y),
-//                 Instr::Between(a, b) => {
-//                     let a = recurse(a, map);
-//                     let b = recurse(b, map);
-//                     let c = (a.0 - (a.0 - b.0) / 2, a.1 - (a.1 - b.1) / 2);
-//                     c
-//                 }
-//                 Instr::From((x, y), a) => {
-//                     let a = recurse(a, map);
-//                     let b = (a.0 + x, a.1 + y);
-//                     b
-//                 }
-//             };
-//         val
-//         }
-//         None => {
-//             // can we infer it?
-
-//         }
-//     }
-// }
-
 pub fn part_two(input: &str) -> Option<String> {
     let map = parse(input);
+    let mut new_map = HashMap::new();
     // let mut relies = HashMap::new();
-    let mut keys = HashSet::new();
     for (k, v) in map.iter() {
-        match v{
-            Instr::At((x,y)) =>{},
-            Instr::Between(a,b ) =>{
-                keys.insert(a);
-                keys.insert(b);
+        // add to new one
+        match v {
+            Instr::At((x, y)) => {
+                new_map.insert(k.clone(), InstrTwo::from_instr(v));
             }
-            Instr::From((x,y),a ) =>{
-                keys.insert(a);
+            Instr::Between(a, b) => {
+                if !map.contains_key(a) {
+                    new_map.insert(a.clone(), InstrTwo::Extends(k.clone(), b.clone()));
+                }
+                if !map.contains_key(b) {
+                    new_map.insert(b.clone(), InstrTwo::Extends(k.clone(), a.clone()));
+                }
+            }
+            Instr::From((x, y), a) => {
+                if !map.contains_key(a) {
+                    new_map.insert(a.clone(), InstrTwo::From((-x, -y), k.clone()));
+                }
             }
         }
     }
-    for k in keys{
-        if !map.contains_key(k){
-            println!("{}",k);
-        }
-    }
+    // let mut n = 0;
+    // for k in keys{
+    //     if !map.contains_key(k){
+    //         println!("{}",k);
+    //         n+=1;
+    //     }
+    // }
+    // println!("UNK: {}",n);
 
-    let location = recurse_with_gaps("X", &map, vec![]);
+    let location = recurse_new("X", &new_map);
     println!("{:?}", location);
-    let location = recurse("HSGQ", &map);
 
     return Some(format!("{},{}", location.0, location.1));
     None

@@ -48,37 +48,65 @@ pub fn part_one(input: &str) -> Option<String> {
     Some(res.to_string())
 }
 
+// to calculate 1 + 2 + 3 + 4... up to n we use n(n+1)/2
+fn sum_to_n(n: usize) -> usize {
+    n * (n + 1) / 2
+}
+// Inverse of the above function.
+// (-1 + (1+ 8*n)^0.5)/2 From the quadratic solution equation
+fn inv_sum_to_n(n: usize) -> f64 {
+    (-1.0 + (1.0 + 8.0 * n as f64).sqrt()) / 2.0
+}
+
+// This is a second version of my answer. Initially, I just stepped back one pop, which reduces it down to about 27 seconds.
+// Clearly can keep hopping back until it's a trivially a small problem to solve.
 pub fn part_two(input: &str) -> Option<String> {
     let pwd = parse(input).ok()?;
-    let delta:i128 = 100_000_000_000_000;
+    let delta: usize = 100_000_000_000_000;
+
     let seed_len = pwd.seed.len();
-    let shift = delta + pwd.start as i128 + pwd.length as i128 + seed_len as i128;
-    println!("Shift: {}",shift);
-    let size = (-1.0 + (1.0 + 8.0 * shift as f64).sqrt()) / 2.0;
-    let size = size.ceil() as usize;
 
-    let start = size*(size+1)/2;
+    // Find the left and right hand side of our password.
+    let mut lhs = delta + pwd.start;
+    let mut rhs = lhs + pwd.length;
 
-    println!("size: {} - {}", size, start);
-    let mut candidate = pwd.seed.clone();
-    let mut n = 1;
+    // Keep track of how many times it flips.
+    let mut rev = false;
 
+    // Now we walk backwards finding the source of each location of the password.
+    // We do this until the password splits across two locations.
+    loop {
+        let pivot = inv_sum_to_n(lhs - seed_len).ceil() as usize;
+        let pivot2 = inv_sum_to_n(rhs - seed_len).ceil() as usize;
+        if pivot != pivot2{
+            // the pivot splits across to fold, bail out
+            break;
+        }
+        // We now calculate where within the last pivot's worth of characters the password sits and update the left and right-hand side markers accordingly.
+        let start: usize = seed_len + sum_to_n(pivot) - rhs;
+        lhs = pivot + start;
+        rhs = lhs+pwd.length;
 
-    while candidate.len() < 2*size {
-        candidate = step(&candidate, n);
-        n += 1;
-        // 
+        // Alternate, reversing
+        rev = !rev;
     }
-    println!("LENGTH: {}", candidate.len());
-    let chunk = candidate.get(seed_len-1+size..seed_len-1+size+size+1).unwrap();
-    println!("Size of chunk: {}", chunk.len());
-    return None;
-    println!("{}", candidate);
 
-    let res = candidate
-        .get(pwd.start - 1..pwd.start + pwd.length - 1)
-        .clone()?;
-    Some(res.to_string())
+    // Now we build the full string out to the location of the password
+    let mut candidate = pwd.seed.clone();
+    let mut n = 0;
+    while candidate.len() <= lhs.max(rhs) + pwd.length {
+        n += 1;
+        candidate = step(&candidate, n);
+    }
+
+    // Now select the password out of what we've built.
+    let mut answer = candidate.get(lhs..rhs).unwrap().to_string();
+
+    // Flip it if needs be.
+    if rev{
+        answer = answer.chars().rev().collect();
+    }
+    Some(answer)
 }
 
 #[cfg(test)]

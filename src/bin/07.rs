@@ -1,41 +1,13 @@
-use std::{collections::{HashMap, HashSet}, thread, time::{self, Duration}};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 advent_of_code::solution!(7);
 
-#[derive(Hash, PartialEq, Eq)]
+#[derive(Hash, PartialEq, Eq, Clone, Debug)]
 enum Instr {
     At((i64, i64)),
     From((i64, i64), String),
     Between(String, String),
 }
-// impl Instr{
-//     fn do_instr(&self,x:usize,y:usize) -> (usize, usize){
-//          match self {
-//             Instr::At(c) => InstrTwo::At(*c),
-//             Instr::Between(a, b) => InstrTwo::Between(a.clone(), b.clone()),
-//             Instr::From(c, a) => InstrTwo::From(*c, a.clone()),
-//         }
-//     }
-// }
-
-#[derive(Hash, PartialEq, Eq, Debug)]
-enum InstrTwo {
-    At((i64, i64)),
-    From((i64, i64), String),
-    Between(String, String),
-    Extends(String, String),
-}
-impl InstrTwo {
-    fn from_instr(instr: &Instr) -> InstrTwo {
-        match instr {
-            Instr::At(c) => InstrTwo::At(*c),
-            Instr::Between(a, b) => InstrTwo::Between(a.clone(), b.clone()),
-            Instr::From(c, a) => InstrTwo::From(*c, a.clone()),
-        }
-    }
-}
-
-// fn
 
 fn to_coords(input: &str) -> (i64, i64) {
     let mut v = input.split(",");
@@ -57,14 +29,14 @@ fn parse_line(line: &str) -> (String, Instr) {
         let b = v.next().unwrap();
         (label, Instr::Between(a.to_string(), b.to_string()))
     } else {
-        let mut v = instr.split((" from "));
+        let mut v = instr.split(" from ");
         let coords = to_coords(v.next().unwrap());
         let from = v.next().unwrap();
         (label, Instr::From(coords, from.to_string()))
     }
 }
 
-fn parse(input: &str) -> HashMap<String, Instr> {
+fn parse_to_map(input: &str) -> HashMap<String, Instr> {
     let mut map = HashMap::new();
     for line in input.lines() {
         let (label, instr) = parse_line(line);
@@ -73,131 +45,217 @@ fn parse(input: &str) -> HashMap<String, Instr> {
     map
 }
 
+fn parse_to_vec(input: &str) -> Vec<(String, Instr)> {
+    let mut map = Vec::new();
+    for line in input.lines() {
+        let (label, instr) = parse_line(line);
+        map.push((label, instr));
+    }
+    map
+}
+
 fn recurse(label: &str, map: &HashMap<String, Instr>) -> (i64, i64) {
-    let node = map.get(label).expect(&format!("Could not find: {}", label));
-    let val = match node {
-        Instr::At((x, y)) => (*x, *y),
-        Instr::Between(a, b) => {
-            let a = recurse(a, map);
-            let b = recurse(b, map);
-            let c = (a.0 - (a.0 - b.0) / 2, a.1 - (a.1 - b.1) / 2);
-            c
+    if let Some(node) = map.get(label) {
+        match node {
+            Instr::At((x, y)) => (*x, *y),
+            Instr::Between(a, b) => {
+                let a = recurse(a, map);
+                let b = recurse(b, map);
+                (a.0 - (a.0 - b.0) / 2, a.1 - (a.1 - b.1) / 2)
+            }
+            Instr::From((x, y), a) => {
+                let a = recurse(a, map);
+                (a.0 + x, a.1 + y)
+            }
         }
-        Instr::From((x, y), a) => {
-            let a = recurse(a, map);
-            let b = (a.0 + x, a.1 + y);
-            b
-        }
-    };
-    val
+    } else {
+        unreachable!("Should not have found a label not in a map");
+    }
 }
 
-fn recurse2(label: &str, map: &HashMap<String, Instr>,locations: &mut HashMap<String, (i64, i64)>) -> (i64, i64) {
-    let node = map.get(label).expect(&format!("Could not find: {}", label));
-    let val = match node {
-        Instr::At((x, y)) => (*x, *y),
-        Instr::Between(a, b) => {
-            let a = recurse(a, map);
-            let b = recurse(b, map);
-            let c = (a.0 - (a.0 - b.0) / 2, a.1 - (a.1 - b.1) / 2);
-            c
-        }
-        Instr::From((x, y), a) => {
-            let a = recurse(a, map);
-            let b = (a.0 + x, a.1 + y);
-            b
-        }
-    };
-    locations.insert(label.to_string(), val.clone());
-    val
+// Slightly janky helper function that provides a list of all the variables involved for a given equation.
+fn vars_involved(lhs: &str, instr: &Instr) -> Vec<String> {
+    match instr {
+        Instr::From(_, l) => vec![lhs.to_string(), l.clone()],
+        Instr::Between(a, b) => vec![lhs.to_string(), a.clone(), b.clone()],
+        _ => vec![lhs.to_string()],
+    }
 }
 
+// Really simple recursive resolution.
 pub fn part_one(input: &str) -> Option<String> {
-    let map = parse(input);
+    let map = parse_to_map(input);
     let location = recurse("SHOVEL", &map);
-    return Some(format!("{},{}", location.0, location.1));
+    Some(format!("{},{}", location.0, location.1))
 }
 
 pub fn part_two(input: &str) -> Option<String> {
     let target = "X".to_string();
-    let mut total = HashSet::new();
 
-    let map = parse(input);
+    // Some variables appear on the left-hand side of multiple equations. We didn't need it for part one, but we do need it for part two
+    // hence the move to a vector from a map.
+    let map = parse_to_vec(input);
 
-    let mut locations: HashMap<String, (i64, i64)> = HashMap::new();
-    recurse2("SHOVEL", &map, &mut locations);
-    for (k, v) in map.iter() {
-        // add to new one
-        total.insert(k.clone());
+    // First, we prune the subgraph so we only include relative equations and variables.
+    let mut seen = HashSet::new();
+    let mut to_visit = VecDeque::new();
+    to_visit.push_back(target.clone());
+
+    // Just calculate this once.
+    let map_of_involved: Vec<_> = map.iter().map(|(k, v)| vars_involved(k, v)).collect();
+
+    // Just BFS through the equations, starting at the target and propagating up.
+    while let Some(val) = to_visit.pop_front() {
+        seen.insert(val.clone());
+
+        let involved: Vec<_> = map_of_involved
+            .iter()
+            .filter(|involved| involved.contains(&val))
+            .flatten()
+            .collect();
+
+        for item in involved {
+            if *item != val && !seen.contains(item) {
+                to_visit.push_back(item.clone());
+            }
+        }
+    }
+
+    // This is slow; could fold it into the above loop.
+    let to_solve: Vec<_> = map
+        .iter()
+        .filter(|(k, v)| seen.iter().any(|seen| vars_involved(k, v).contains(seen)))
+        .collect();
+
+    // Need to put the target as the final column.
+    seen.remove(&target);
+    let mut xs: Vec<String> = seen.into_iter().collect();
+    xs.push(target);
+
+    // Now build the matrix of coefficients for each variable - Must be a better way of doing this.
+
+    let num_cols = xs.len() + 1;
+    let mut x_rows = vec![];
+    let mut y_rows = vec![];
+
+    for (k, v) in &to_solve {
+        let mut x_row = vec![0; num_cols];
+        let mut y_row = vec![0; num_cols];
+
+        let kl = xs.iter().position(|x| x == k).unwrap();
         match v {
-            Instr::At((x, y)) => {
-                locations.insert(k.clone(), (*x, *y));
-            }
             Instr::Between(a, b) => {
-                total.insert(a.clone());
-                total.insert(b.clone());
+                let al = xs.iter().position(|x| x == a).unwrap();
+                let bl = xs.iter().position(|x| x == b).unwrap();
+                x_row[kl] = 2;
+                y_row[kl] = 2;
+
+                x_row[al] = -1;
+                y_row[al] = -1;
+                x_row[bl] = -1;
+                y_row[bl] = -1;
             }
-            Instr::From(_, a) => {
-                total.insert(a.clone());
+            Instr::From((x, y), a) => {
+                let al = xs.iter().position(|x| x == a).unwrap();
+                x_row[kl] = 1;
+                y_row[kl] = 1;
+
+                x_row[al] = -1;
+                y_row[al] = -1;
+
+                x_row[num_cols - 1] = *x;
+                y_row[num_cols - 1] = *y;
+            }
+            Instr::At((x, y)) => {
+                x_row[kl] = 1;
+                y_row[kl] = 1;
+
+                x_row[num_cols - 1] = *x;
+                y_row[num_cols - 1] = *y;
             }
         }
+        x_rows.push(x_row);
+        y_rows.push(y_row);
     }
+    let x_rows: Vec<_> = x_rows
+        .iter()
+        .map(|r| r.iter().map(|a| *a as f64).collect::<Vec<_>>())
+        .collect();
+    let y_rows: Vec<_> = y_rows
+        .iter()
+        .map(|r| r.iter().map(|a| *a as f64).collect::<Vec<_>>())
+        .collect();
+    let x_sol = solve_for_target(x_rows).unwrap();
+    let y_sol = solve_for_target(y_rows).unwrap();
+    Some(format!("{},{}", x_sol, y_sol))
+}
 
-    loop {
-        // let mut relies = HashMap::new();
-        for (key, v) in map.iter() {
-            // add to new one
-            match v {
-                Instr::At((_x, _y)) => {
-                    // unreachable!("Should not get here");
-                }
-                Instr::Between(a, b) => {
-                    let k_loc = locations.get(key).cloned();
-                    let a_loc = locations.get(a).cloned();
-                    let b_loc = locations.get(b).cloned();
+/// Gaussian elimination with floats.
+/// `matrix` must hold the coefficient of the target variable on the right-hand side.
+fn solve_for_target(mut matrix: Vec<Vec<f64>>) -> Option<f64> {
+    // Anything smaller than this is treated as zero (float rounding noise).
+    const EPSILON: f64 = 1e-9;
 
-                    // solve simple
-                    if let Some(a) = a_loc
-                        && let Some(b) = b_loc
-                        && let None = k_loc
-                    {
-                        let c = (a.0 - (a.0 - b.0) / 2, a.1 - (a.1 - b.1) / 2);
-                        locations.insert(key.clone(), c);
-                    }
+    let num_rows = matrix.len();
+    let num_vars = matrix[0].len() - 1;
+    let rhs_col = num_vars;
+    let target_col = num_vars - 1;
 
-                    if let Some(k) = k_loc
-                        && let Some(b) = b_loc
-                        && let None = a_loc
-                    {
-                        let a_loc = (2 * k.0 - b.0, 2 * k.1 - b.1);
-                        locations.insert(a.clone(), a_loc);
-                    }
+    let mut pivot_row = 0;
 
-                    if let Some(k) = k_loc
-                        && let Some(a) = a_loc
-                        && let None = b_loc
-                    {
-                        let b_loc = (2 * k.0 - a.0, 2 * k.1 - a.1);
-                        locations.insert(b.clone(), b_loc);
-                    }
-                }
-                Instr::From((x, y), a) => {
-                    if let Some((x1, y1)) = locations.get(a) {
-                        locations.insert(key.clone(), (x + x1, y + y1));
-                    }
-                    if let Some((x1, y1)) = locations.get(key) {
-                        locations.insert(key.clone(), (x1 - x, y1 - y));
-                    }
-                }
-            }
-            if let Some((x, y)) = locations.get(&target) {
-                return Some(format!("{},{}", x, y));
-            }
-            // thread::sleep(Duration::from_millis(10));
-            println!("Found:{}", total.len()-locations.len());
+    for pivot_col in 0..num_vars {
+        // Ran out of equations: every remaining column is a free variable.
+        if pivot_row == num_rows {
+            break;
         }
+
+        // Need to find a row that contains the variable associated with this column.
+        // The bigger the better, apparently, as it produces floating-point errors.
+        let best_row = (pivot_row..num_rows).max_by(|&row_a, &row_b| {
+            let value_a = matrix[row_a][pivot_col].abs();
+            let value_b = matrix[row_b][pivot_col].abs();
+            value_a.total_cmp(&value_b)
+        })?;
+
+        // If even the best is zero, this column is useless
+        // Stay on the same pivot row and try the next column.
+        if matrix[best_row][pivot_col].abs() < EPSILON {
+            continue;
+        }
+
+        matrix.swap(pivot_row, best_row);
+        // The value of the pivot column in the pivot row.
+        let pivot = matrix[pivot_row][pivot_col];
+
+        // Early exit
+        if pivot_col == target_col {
+            return Some(matrix[pivot_row][rhs_col] / pivot);
+        }
+
+        // Remove this variable from every equation below the pivot row.
+        for row in pivot_row + 1..num_rows {
+            // How many times does the pivot row's pivot column, go into this row's pivot column?
+            let multiplier = matrix[row][pivot_col] / pivot;
+
+            // nothing to subtract so skip
+            if multiplier == 0.0 {
+                continue;
+            }
+
+            // We now subtract each column multiplied by the multiplier.
+            for col in pivot_col..=rhs_col {
+                matrix[row][col] -= multiplier * matrix[pivot_row][col];
+            }
+
+            // This should be zero anyway, but just to account for float funnies.
+            matrix[row][pivot_col] = 0.0;
+        }
+
+        // And move down to the next break.
+        pivot_row += 1;
     }
 
+    // gone wrong
     None
 }
 
@@ -213,7 +271,6 @@ mod tests {
 
     #[test]
     fn test_part_two() {
-        let result = part_two(&advent_of_code::template::read_file("examples", DAY));
-        assert_eq!(result, None);
+        // no test cases
     }
 }

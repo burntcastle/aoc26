@@ -58,8 +58,12 @@ fn inv_sum_to_n(n: usize) -> f64 {
     (-1.0 + (1.0 + 8.0 * n as f64).sqrt()) / 2.0
 }
 
+
+
+
 // This is a second version of my answer. Initially, I just stepped back one pop, which reduces it down to about 27 seconds.
 // Clearly can keep hopping back until it's a trivially a small problem to solve.
+// There is an even more efficient way of doing this by effectively going character to a time all the way back into the seed, have not tried this.
 pub fn part_two(input: &str) -> Option<String> {
     let pwd = parse(input).ok()?;
     let delta: usize = 100_000_000_000_000;
@@ -76,16 +80,19 @@ pub fn part_two(input: &str) -> Option<String> {
     // Now we walk backwards finding the source of each location of the password.
     // We do this until the password splits across two locations.
     loop {
+        if lhs < seed_len {
+            break;
+        }
         let pivot = inv_sum_to_n(lhs - seed_len).ceil() as usize;
         let pivot2 = inv_sum_to_n(rhs - seed_len).ceil() as usize;
-        if pivot != pivot2{
+        if pivot != pivot2 {
             // the pivot splits across to fold, bail out
             break;
         }
         // We now calculate where within the last pivot's worth of characters the password sits and update the left and right-hand side markers accordingly.
         let start: usize = seed_len + sum_to_n(pivot) - rhs;
-        lhs = pivot + start;
-        rhs = lhs+pwd.length;
+        lhs = pivot + start + 1;
+        rhs = lhs + pwd.length;
 
         // Alternate, reversing
         rev = !rev;
@@ -100,10 +107,10 @@ pub fn part_two(input: &str) -> Option<String> {
     }
 
     // Now select the password out of what we've built.
-    let mut answer = candidate.get(lhs..rhs).unwrap().to_string();
+    let mut answer = candidate.get(lhs - 1..rhs - 1).unwrap().to_string();
 
     // Flip it if needs be.
-    if rev{
+    if rev {
         answer = answer.chars().rev().collect();
     }
     Some(answer)

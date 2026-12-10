@@ -1,8 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet, VecDeque, vec_deque},
-    iter,
-    path::is_separator,
-};
+use std::collections::{HashMap, HashSet};
 
 advent_of_code::solution!(9);
 
@@ -91,48 +87,6 @@ impl Trace {
             _ => unreachable!("Invalid combo of routes"),
         }
     }
-
-    fn to_char(&self) -> char {
-        match self {
-            Trace {
-                left: false,
-                right: true,
-                top: false,
-                bottom: true,
-            } => 'F',
-            Trace {
-                left: true,
-                right: false,
-                top: false,
-                bottom: true,
-            } => '7',
-            Trace {
-                left: false,
-                right: true,
-                top: true,
-                bottom: false,
-            } => 'L',
-            Trace {
-                left: true,
-                right: false,
-                top: true,
-                bottom: false,
-            } => 'J',
-            Trace {
-                left: false,
-                right: false,
-                top: true,
-                bottom: true,
-            } => '|',
-            Trace {
-                left: true,
-                right: true,
-                top: false,
-                bottom: false,
-            } => '-',
-            _ => unreachable!("Invalid combo of routes"),
-        }
-    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Direction {
@@ -154,13 +108,6 @@ impl Spot {
             Spot::Obs => 0,
             Spot::Unk => 0,
             Spot::Trace(t) => t.value(),
-        }
-    }
-    fn to_char(&self) -> char {
-        match self {
-            Spot::Obs => '#',
-            Spot::Unk => '.',
-            Spot::Trace(t) => t.to_char(),
         }
     }
     fn from_char(c: &char) -> Spot {
@@ -206,12 +153,6 @@ impl Spot {
     }
 }
 
-enum Connected {
-    Yes,
-    No,
-    Unk,
-}
-
 fn infer_shape(x: i64, y: i64, map: &HashMap<(i64, i64), Spot>) -> Option<Spot> {
     // let shape = map.get(&(x, y)).unwrap();
     let wall = '#';
@@ -243,9 +184,6 @@ fn infer_shape(x: i64, y: i64, map: &HashMap<(i64, i64), Spot>) -> Option<Spot> 
 }
 
 fn infer_candidate_shape(x: i64, y: i64, map: &HashMap<(i64, i64), Spot>) -> Vec<Trace> {
-    if let Some(spot) = infer_shape(x, y, map) {
-    } else {
-    }
     let wall = '#';
     let left = *map.get(&(x - 1, y)).unwrap_or(&Spot::from_char(&wall));
     let right = *map.get(&(x + 1, y)).unwrap_or(&Spot::from_char(&wall));
@@ -298,7 +236,7 @@ fn infer_candidate_shape(x: i64, y: i64, map: &HashMap<(i64, i64), Spot>) -> Vec
         option.remove(&'J');
     }
 
-    option.iter().map(|c| Trace::from_char(c)).collect()
+    option.iter().map(Trace::from_char).collect()
 }
 
 /// Walks the trace starting at (x, y). Returns the number of tiles in the
@@ -349,27 +287,22 @@ fn is_loop(x: i64, y: i64, map: &HashMap<(i64, i64), Spot>) -> Option<usize> {
     }
 }
 
-struct Loc {
-    left: bool,
-    right: bool,
-    top: bool,
-    bottom: bool,
-}
-
+// Iterate across the map and infer any shapes that we can.
+// Bailout as soon as we have an iteration with no updates.
 fn update(map: &mut HashMap<(i64, i64), Spot>) -> Vec<(i64, i64)> {
-    let max_x = *map.iter().map(|((x, y), v)| x).max().unwrap();
-    let max_y = *map.iter().map(|((x, y), v)| y).max().unwrap();
+    let max_x = *map.iter().map(|((x, _y), _v)| x).max().unwrap();
+    let max_y = *map.iter().map(|((_x, y), _v)| y).max().unwrap();
     let mut changes = vec![];
     loop {
         let mut changed = 0;
         for y in 0..max_y + 1 {
             for x in 0..max_x + 1 {
-                if let Some(Spot::Unk) = map.get(&(x, y)) {
-                    if let Some(spot) = infer_shape(x, y, &map) {
-                        map.insert((x, y), spot);
-                        changed += 1;
-                        changes.push((x, y));
-                    }
+                if let Some(Spot::Unk) = map.get(&(x, y))
+                    && let Some(spot) = infer_shape(x, y, map)
+                {
+                    map.insert((x, y), spot);
+                    changed += 1;
+                    changes.push((x, y));
                 }
             }
         }
@@ -403,8 +336,8 @@ pub fn part_one(input: &str) -> Option<u64> {
 
     let mut total = 0;
     for ((x, y), v) in map {
-        let f = (v.value() * (1 + y as u64 + 1000 * x as u64));
-        total = total + f;
+        let f = v.value() * (1 + y as u64 + 1000 * x as u64);
+        total += f;
     }
 
     Some(total)
@@ -430,24 +363,13 @@ pub fn part_two(input: &str) -> Option<u64> {
     map.insert((0, max_y), Spot::from_char(&'L'));
     map.insert((max_x, max_y), Spot::from_char(&'J'));
 
-    loop {
-        let mut changes = 0;
-        for y in 0..max_y + 1 {
-            for x in 0..max_x + 1 {
-                if let Some(Spot::Unk) = map.get(&(x, y)) {
-                    if let Some(spot) = infer_shape(x, y, &map) {
-                        map.insert((x, y), spot);
-                        changes += 1;
-                    }
-                }
-            }
-        }
-        if changes == 0 {
-            break;
-        }
-    }
+    // Same as part one.
+    update(&mut map);
 
+    // Find the next unknown tile.
     let (x, y) = find_next_unknown(&map).unwrap();
+
+    // Now we're on the second loop.
     if !update_board(x, y, &mut map) {
         println!("NO SOLUTIONS?");
         return None;
@@ -461,24 +383,11 @@ pub fn part_two(input: &str) -> Option<u64> {
 fn score_map(map: HashMap<(i64, i64), Spot>) -> u64 {
     let mut total = 0;
     for ((x, y), v) in map {
-        let f = (v.value() * (1 + y as u64 + 1000 * x as u64));
-        total = total + f;
+        let f = v.value() * (1 + y as u64 + 1000 * x as u64);
+        total += f;
         if let Spot::Unk = v {}
     }
     total
-}
-
-fn print_map(map: &HashMap<(i64, i64), Spot>) {
-    let max_x = *map.iter().map(|((x, y), v)| x).max().unwrap();
-    let max_y = *map.iter().map(|((x, y), v)| y).max().unwrap();
-    for y in 0..max_y + 1 {
-        for x in 0..max_x + 1 {
-            if let Some(v) = map.get(&(x, y)) {
-                print!("{}", v.to_char());
-            }
-        }
-        println!("");
-    }
 }
 
 fn find_next_unknown(map: &HashMap<(i64, i64), Spot>) -> Option<(i64, i64)> {
@@ -492,9 +401,12 @@ fn find_next_unknown(map: &HashMap<(i64, i64), Spot>) -> Option<(i64, i64)> {
         .min_by_key(|(key, _)| *key)
         .map(|(_, pos)| pos)
 }
+
+// Recursive Depth First Search, We try possible values for the maximally constrained unknown tiles and
+// then run the infer as per part one to try and fill in the gaps, then repeat.
 fn update_board(x: i64, y: i64, map: &mut HashMap<(i64, i64), Spot>) -> bool {
-    let vals = infer_candidate_shape(x, y, &map);
-    if vals.len() == 0 {
+    let vals = infer_candidate_shape(x, y, map);
+    if vals.is_empty() {
         return false;
     }
     // We try each possible value.
@@ -518,15 +430,15 @@ fn update_board(x: i64, y: i64, map: &mut HashMap<(i64, i64), Spot>) -> bool {
         if complete {
             return true;
         }
-        if !closed_early {
-            if let Some(next) = find_next_unknown(map) {
-                if update_board(next.0, next.1, map) {
-                    return true;
-                }
-            }
+        // Recursively step in, assuming we haven't closed early.
+        if !closed_early
+            && let Some(next) = find_next_unknown(map)
+            && update_board(next.0, next.1, map)
+        {
+            return true;
         }
 
-        // Undo this candidate.
+        // If we get here, it hasn't worked, so we need to undo this.
         map.insert((x, y), Spot::Unk);
         for (cx, cy) in &changes {
             map.insert((*cx, *cy), Spot::Unk);

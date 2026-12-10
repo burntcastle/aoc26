@@ -43,8 +43,7 @@ pub fn part_one(input: &str) -> Option<String> {
     }
 
     let res = candidate
-        .get(pwd.start - 1..pwd.start + pwd.length - 1)
-        .clone()?;
+        .get(pwd.start - 1..pwd.start + pwd.length - 1)?;
     Some(res.to_string())
 }
 

@@ -1,4 +1,8 @@
-use std::{collections::HashMap, path::is_separator};
+use std::{
+    collections::{HashMap, HashSet, VecDeque, vec_deque},
+    iter,
+    path::is_separator,
+};
 
 advent_of_code::solution!(9);
 
@@ -179,10 +183,33 @@ impl Spot {
                 Direction::Left => *l,
                 Direction::Right => *r,
             },
+            Self::Unk => false,
+            _ => false,
+        }
+    }
+    fn is_possible(&self, dir: Direction) -> bool {
+        match self {
+            Spot::Trace(Trace {
+                left: l,
+                right: r,
+                top: t,
+                bottom: b,
+            }) => match dir {
+                Direction::Bottom => *b,
+                Direction::Top => *t,
+                Direction::Left => *l,
+                Direction::Right => *r,
+            },
             Self::Unk => true,
             _ => false,
         }
     }
+}
+
+enum Connected {
+    Yes,
+    No,
+    Unk,
 }
 
 fn infer_shape(x: i64, y: i64, map: &HashMap<(i64, i64), Spot>) -> Option<Spot> {
@@ -193,27 +220,164 @@ fn infer_shape(x: i64, y: i64, map: &HashMap<(i64, i64), Spot>) -> Option<Spot> 
     let top = *map.get(&(x, y - 1)).unwrap_or(&Spot::from_char(&wall));
     let bottom = *map.get(&(x, y + 1)).unwrap_or(&Spot::from_char(&wall));
 
-    let result = Trace::new(
+    let connected = Trace::new(
         left.is_connected(Direction::Right),
         right.is_connected(Direction::Left),
         top.is_connected(Direction::Bottom),
         bottom.is_connected(Direction::Top),
     );
+    let possible = Trace::new(
+        left.is_possible(Direction::Right),
+        right.is_possible(Direction::Left),
+        top.is_possible(Direction::Bottom),
+        bottom.is_possible(Direction::Top),
+    );
 
-    if result.is_valid() {
-        Some(Spot::Trace(result))
+    if connected.is_valid() {
+        Some(Spot::Trace(connected))
+    } else if possible.is_valid() {
+        Some(Spot::Trace(possible))
     } else {
         None
     }
 }
 
-struct Loc{
+fn infer_candidate_shape(x: i64, y: i64, map: &HashMap<(i64, i64), Spot>) -> Vec<Trace> {
+    if let Some(spot) = infer_shape(x, y, map) {
+    } else {
+    }
+    let wall = '#';
+    let left = *map.get(&(x - 1, y)).unwrap_or(&Spot::from_char(&wall));
+    let right = *map.get(&(x + 1, y)).unwrap_or(&Spot::from_char(&wall));
+    let top = *map.get(&(x, y - 1)).unwrap_or(&Spot::from_char(&wall));
+    let bottom = *map.get(&(x, y + 1)).unwrap_or(&Spot::from_char(&wall));
+
+    let mut option = HashSet::from(['-', '|', 'L', 'F', '7', 'J']);
+
+    if !left.is_possible(Direction::Right) {
+        option.remove(&'7');
+        option.remove(&'-');
+        option.remove(&'J');
+    }
+    if left.is_connected(Direction::Right) {
+        option.remove(&'|');
+        option.remove(&'L');
+        option.remove(&'F');
+    }
+
+    if !right.is_possible(Direction::Left) {
+        option.remove(&'L');
+        option.remove(&'-');
+        option.remove(&'F');
+    }
+    if right.is_connected(Direction::Left) {
+        option.remove(&'|');
+        option.remove(&'7');
+        option.remove(&'J');
+    }
+
+    if !top.is_possible(Direction::Bottom) {
+        option.remove(&'|');
+        option.remove(&'L');
+        option.remove(&'J');
+    }
+    if top.is_connected(Direction::Bottom) {
+        option.remove(&'-');
+        option.remove(&'7');
+        option.remove(&'F');
+    }
+
+    if !bottom.is_possible(Direction::Top) {
+        option.remove(&'|');
+        option.remove(&'7');
+        option.remove(&'F');
+    }
+    if bottom.is_connected(Direction::Top) {
+        option.remove(&'-');
+        option.remove(&'L');
+        option.remove(&'J');
+    }
+
+    option.iter().map(|c| Trace::from_char(c)).collect()
+}
+
+/// Walks the trace starting at (x, y). Returns the number of tiles in the
+/// loop if the walk gets back to the start, or None if it hits an unknown
+/// tile, an obstruction, the edge, or a tile that doesn't connect back.
+fn is_loop(x: i64, y: i64, map: &HashMap<(i64, i64), Spot>) -> Option<usize> {
+    let start = (x, y);
+    let mut pos = start;
+    let mut came_from: Option<Direction> = None;
+    let mut len = 0;
+
+    loop {
+        let Some(Spot::Trace(t)) = map.get(&pos) else {
+            return None;
+        };
+
+        // Leave by an open side that isn't the one we came in through.
+        let dir = [
+            (Direction::Right, t.right),
+            (Direction::Bottom, t.bottom),
+            (Direction::Left, t.left),
+            (Direction::Top, t.top),
+        ]
+        .into_iter()
+        .find(|(d, open)| *open && Some(*d) != came_from)
+        .map(|(d, _)| d)?;
+
+        // Where that takes us, and which side of the next tile we enter by.
+        let (next, entered) = match dir {
+            Direction::Right => ((pos.0 + 1, pos.1), Direction::Left),
+            Direction::Left => ((pos.0 - 1, pos.1), Direction::Right),
+            Direction::Top => ((pos.0, pos.1 - 1), Direction::Bottom),
+            Direction::Bottom => ((pos.0, pos.1 + 1), Direction::Top),
+        };
+
+        // The next tile must actually connect back to us.
+        if !map.get(&next).is_some_and(|s| s.is_connected(entered)) {
+            return None;
+        }
+
+        pos = next;
+        came_from = Some(entered);
+        len += 1;
+
+        if pos == start {
+            return Some(len);
+        }
+    }
+}
+
+struct Loc {
     left: bool,
     right: bool,
     top: bool,
     bottom: bool,
 }
 
+fn update(map: &mut HashMap<(i64, i64), Spot>) -> Vec<(i64, i64)> {
+    let max_x = *map.iter().map(|((x, y), v)| x).max().unwrap();
+    let max_y = *map.iter().map(|((x, y), v)| y).max().unwrap();
+    let mut changes = vec![];
+    loop {
+        let mut changed = 0;
+        for y in 0..max_y + 1 {
+            for x in 0..max_x + 1 {
+                if let Some(Spot::Unk) = map.get(&(x, y)) {
+                    if let Some(spot) = infer_shape(x, y, &map) {
+                        map.insert((x, y), spot);
+                        changed += 1;
+                        changes.push((x, y));
+                    }
+                }
+            }
+        }
+        if changed == 0 {
+            return changes;
+        }
+    }
+}
 
 pub fn part_one(input: &str) -> Option<u64> {
     let mut max_x = 0;
@@ -227,11 +391,26 @@ pub fn part_one(input: &str) -> Option<u64> {
         max_x = cols.len() as i64 - 1;
         max_y += 1;
     }
+    max_y -= 1;
 
-    None
+    // first do corners
+    map.insert((0, 0), Spot::from_char(&'F'));
+    map.insert((max_x, 0), Spot::from_char(&'7'));
+    map.insert((0, max_y), Spot::from_char(&'L'));
+    map.insert((max_x, max_y), Spot::from_char(&'J'));
+
+    update(&mut map);
+
+    let mut total = 0;
+    for ((x, y), v) in map {
+        let f = (v.value() * (1 + y as u64 + 1000 * x as u64));
+        total = total + f;
+    }
+
+    Some(total)
 }
 
-pub fn part_one_old(input: &str) -> Option<u64> {
+pub fn part_two(input: &str) -> Option<u64> {
     let mut max_x = 0;
     let mut max_y = 0;
     let mut map = HashMap::new();
@@ -245,14 +424,6 @@ pub fn part_one_old(input: &str) -> Option<u64> {
     }
     max_y -= 1;
 
-    for y in 0..max_y +1{
-        for x in 0..max_x + 1 {
-            let s = map.get(&(x, y)).unwrap().to_char();
-            print!("{}", s);
-        }
-        println!("");
-    }
-
     // first do corners
     map.insert((0, 0), Spot::from_char(&'F'));
     map.insert((max_x, 0), Spot::from_char(&'7'));
@@ -261,7 +432,7 @@ pub fn part_one_old(input: &str) -> Option<u64> {
 
     loop {
         let mut changes = 0;
-        for y in 0..max_y+1 {
+        for y in 0..max_y + 1 {
             for x in 0..max_x + 1 {
                 if let Some(Spot::Unk) = map.get(&(x, y)) {
                     if let Some(spot) = infer_shape(x, y, &map) {
@@ -271,31 +442,93 @@ pub fn part_one_old(input: &str) -> Option<u64> {
                 }
             }
         }
-        println!("Changes:{changes}");
         if changes == 0 {
             break;
         }
     }
 
-    for y in 0..max_y+1 {
-        for x in 0..max_x + 1 {
-            let s = map.get(&(x, y)).unwrap().to_char();
-            print!("{}", s);
-        }
-        println!("");
-    }
-    let mut total = 0;
-    for ((x, y), v) in map {
-        let f = (v.value() * (1 + y as u64 + 1000 * x as u64));
-
-        total = total + f;
+    let (x, y) = find_next_unknown(&map).unwrap();
+    if !update_board(x, y, &mut map) {
+        println!("NO SOLUTIONS?");
+        return None;
     }
 
+    let total = score_map(map);
+    println!("{total}");
     Some(total)
 }
 
-pub fn part_two(input: &str) -> Option<u64> {
-    None
+fn score_map(map: HashMap<(i64, i64), Spot>) ->u64{
+    let mut total = 0;
+    for ((x, y), v) in map {
+        let f = (v.value() * (1 + y as u64 + 1000 * x as u64));
+        total = total + f;
+        if let Spot::Unk = v {
+        }
+    }
+    total
+}
+
+fn print_map(map: &HashMap<(i64, i64), Spot>) {
+    let max_x = *map.iter().map(|((x, y), v)| x).max().unwrap();
+    let max_y = *map.iter().map(|((x, y), v)| y).max().unwrap();
+    for y in 0..max_y + 1 {
+        for x in 0..max_x + 1 {
+            if let Some(v) = map.get(&(x, y)) {
+                print!("{}", v.to_char());
+            }
+        }
+        println!("");
+    }
+}
+
+fn find_next_unknown(map: &HashMap<(i64, i64), Spot>) -> Option<(i64, i64)> {
+    map.iter()
+        .filter(|(_, v)| **v == Spot::Unk)
+        .map(|(&(x, y), _)| {
+            let n = infer_candidate_shape(x, y, map).len();
+            // Dead tiles (n == 0) sort first; otherwise top-to-bottom, left-to-right.
+            ((n != 0, y, x), (x, y))
+        })
+        .min_by_key(|(key, _)| *key)
+        .map(|(_, pos)| pos)
+}
+fn update_board(x: i64, y: i64, map: &mut HashMap<(i64, i64), Spot>) -> bool {
+    let vals = infer_candidate_shape(x, y, &map);
+    if vals.len() == 0 {
+        return false;
+    }
+    // We try each possible value.
+    for val in vals {
+        // let tmp_map = map.clone();
+        map.insert((x, y), Spot::Trace(val));
+        let changes = update(map);
+
+
+        // See if it's complete.
+        if let Some(n) = is_loop(x, y, map)
+            && map.values().filter(|v| **v != Spot::Obs).count() == n
+        {
+            return true;
+        } else {
+            // if not go again, Checking that there are still empty spots on the map.
+            if let Some(next) = find_next_unknown(map) {
+                // Go again.
+                if update_board(next.0, next.1, map) {
+                    return true;
+                }
+            }
+        }
+        map.insert((x, y), Spot::Unk);
+        let _: Vec<_> = changes
+            .iter()
+            .map(|(x, y)| map.insert((*x, *y), Spot::Unk))
+            .collect();
+    }
+
+    // remove the update
+    map.insert((x, y), Spot::Unk);
+    false
 }
 
 #[cfg(test)]
@@ -326,8 +559,32 @@ L...#...-.
 
     #[test]
     fn test_part_two() {
-        // let input =
-        // let result = part_two(&advent_of_code::template::read_file("examples", DAY));
-        // assert_eq!(result, None);
+        //         let input = "F7F-7F7F-7
+        // |||FJ||L7|
+        // ||||FJL-J|
+        // |LJLJF---J
+        // L--7#L---7
+        // F--JF-7F7|
+        // .F7#L7||||
+        // ..|F7|LJLJ
+        // .||||L---7
+        // LJLJL----J";
+
+        //         let result = part_two(&input);
+        //         assert_eq!(result, Some(2663193));
+
+        let input = "F7F-.....7
+|||F..|L..
+..||FJL-..
+...LJF-..J
+L..7#L..-7
+F..JF-.F7|
+|F7#L..|||
+|||F...JLJ
+||||..---7
+LJLJL----J";
+
+        let result = part_two(&input);
+        assert_eq!(result, Some(2663193));
     }
 }

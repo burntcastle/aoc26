@@ -458,13 +458,12 @@ pub fn part_two(input: &str) -> Option<u64> {
     Some(total)
 }
 
-fn score_map(map: HashMap<(i64, i64), Spot>) ->u64{
+fn score_map(map: HashMap<(i64, i64), Spot>) -> u64 {
     let mut total = 0;
     for ((x, y), v) in map {
         let f = (v.value() * (1 + y as u64 + 1000 * x as u64));
         total = total + f;
-        if let Spot::Unk = v {
-        }
+        if let Spot::Unk = v {}
     }
     total
 }
@@ -499,35 +498,40 @@ fn update_board(x: i64, y: i64, map: &mut HashMap<(i64, i64), Spot>) -> bool {
         return false;
     }
     // We try each possible value.
+    let trace_count = map.values().filter(|v| **v != Spot::Obs).count();
+
     for val in vals {
-        // let tmp_map = map.clone();
         map.insert((x, y), Spot::Trace(val));
         let changes = update(map);
 
+        // Did this step close a loop, and if so, is it the whole board?
+        let mut complete = false;
+        let mut closed_early = false;
+        for &(cx, cy) in std::iter::once(&(x, y)).chain(changes.iter()) {
+            match is_loop(cx, cy, map) {
+                Some(n) if n == trace_count => complete = true,
+                Some(_) => closed_early = true,
+                None => {}
+            }
+        }
 
-        // See if it's complete.
-        if let Some(n) = is_loop(x, y, map)
-            && map.values().filter(|v| **v != Spot::Obs).count() == n
-        {
+        if complete {
             return true;
-        } else {
-            // if not go again, Checking that there are still empty spots on the map.
+        }
+        if !closed_early {
             if let Some(next) = find_next_unknown(map) {
-                // Go again.
                 if update_board(next.0, next.1, map) {
                     return true;
                 }
             }
         }
-        map.insert((x, y), Spot::Unk);
-        let _: Vec<_> = changes
-            .iter()
-            .map(|(x, y)| map.insert((*x, *y), Spot::Unk))
-            .collect();
-    }
 
-    // remove the update
-    map.insert((x, y), Spot::Unk);
+        // Undo this candidate.
+        map.insert((x, y), Spot::Unk);
+        for (cx, cy) in &changes {
+            map.insert((*cx, *cy), Spot::Unk);
+        }
+    }
     false
 }
 

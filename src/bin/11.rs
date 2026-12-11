@@ -1,12 +1,17 @@
-use std::net::TcpListener;
+use std::{
+    collections::{HashMap, HashSet, btree_map::Values},
+    range::Range,
+};
 
 advent_of_code::solution!(11);
 
+#[derive(Debug, Clone, Copy)]
 enum Con {
     LT(i64),
     GT(i64),
 }
 // struct for each instruction
+#[derive(Debug, Clone, Copy)]
 struct Inst {
     pub neg: bool,
     pub shift: i64,
@@ -36,6 +41,14 @@ impl Inst {
             self.shift - input
         } else {
             input + self.shift
+        }
+    }
+
+    fn do_opposite(&self, output: i64) -> i64 {
+        if self.neg {
+            self.shift - output
+        } else {
+            output - self.shift
         }
     }
 }
@@ -78,12 +91,45 @@ pub fn part_one(input: &str) -> Option<u64> {
     Some(acc as u64)
 }
 
+fn find_valid(target: i64, insts: &[Inst]) -> i64 {
+    let depth = insts.len();
+
+    let next = insts.first().unwrap();
+    let mut res = 0;
+    // check if its a conditional that just fails
+    if next.do_sum(target) == target {
+        if insts.len() > 1 {
+            res += &find_valid(target, &insts[1..]);
+        } else {
+            res += 1;
+        }
+    }
+
+    let input = next.do_opposite(target);
+    if next.do_sum(input) == target {
+        if insts.len() > 1 {
+            res += &find_valid(input, &insts[1..]);
+        } else {
+            res += 1;
+        }
+    }
+    res
+}
+
+fn make_paths(instr: Vec<Inst>) -> Vec<Vec<Inst>> {
+    for inst in instr {}
+
+    vec![]
+}
+
 pub fn part_two(input: &str) -> Option<u64> {
-    let insts = parse(input);
-    let mut total = 0;
+    let mut insts = parse(input);
+
+    insts.reverse();
     let target = 2026;
     // need to build a graph of some variety?
-    None
+    let mut valid = find_valid(target, &insts);
+    Some(valid as u64)
 }
 
 #[cfg(test)]

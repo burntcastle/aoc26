@@ -6,12 +6,14 @@ enum Con {
     LT(i64),
     GT(i64),
 }
+// struct for each instruction
 struct Inst {
     pub neg: bool,
     pub shift: i64,
     pub condition: Option<Con>,
 }
 impl Inst {
+    // this is just a builder function
     fn simple(neg: bool, shift: i64) -> Self {
         Self {
             neg,
@@ -19,6 +21,7 @@ impl Inst {
             condition: None,
         }
     }
+    // Take the input and apply the instruction
     fn do_sum(&self, input: i64) -> i64 {
         if let Some(con) = &self.condition {
             let do_sum = match con {
@@ -69,11 +72,9 @@ fn parse_line(line: &str) -> Inst {
 }
 pub fn part_one(input: &str) -> Option<u64> {
     let insts = parse(input);
-    let mut acc = 2026;
-    for inst in insts {
-        acc = inst.do_sum(acc)
-    }
-
+    let input = 2026;
+    // just pass the intial input through all the instructions
+    let acc = insts.iter().fold(input, |acc, f| f.do_sum(acc));
     Some(acc as u64)
 }
 
@@ -81,16 +82,8 @@ pub fn part_two(input: &str) -> Option<u64> {
     let insts = parse(input);
     let mut total = 0;
     let target = 2026;
-    for mut acc in -74046096..74046096 + 1 {
-
-        for inst in &insts {
-            acc = inst.do_sum(acc)
-        }
-        if acc == target {
-            total += 1;
-        }
-    }
-    Some(total as u64)
+    // need to build a graph of some variety?
+    None
 }
 
 #[cfg(test)]

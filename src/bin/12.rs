@@ -91,7 +91,7 @@ fn solve_mundane_maze(maze: &MunMaze, start: CoOrd, finish: CoOrd) -> Option<u64
     // I'm going to be straight over those to explore.
     while let Some(loc) = explore.pop_front() {
         let dist = *distances.get(&loc).unwrap_or(&u64::MAX);
-        let neighbours = neighbours(loc, &maze);
+        let neighbours = neighbours(loc, maze);
 
         for nloc in neighbours {
             // confirm we haven't visited it
@@ -132,14 +132,11 @@ fn solve_recursive_maze(
         let node = maze.get(&loc).unwrap();
         let dist = *distances.get(&(loc, side)).unwrap();
         if loc == finish.0 {
-            match costs.get(&(*node, side, finish.1)) {
-                Some(val) => return Some(dist + *val),
-                None => return None,
-            }
+            let val = costs.get(&(*node, side, finish.1))?;
+            return Some(dist + *val);
         }
-
         // this returns the next locations and the side of the current location that faces it
-        let neighbours = recursive_neighbours(loc, &maze);
+        let neighbours = recursive_neighbours(loc, maze);
 
         // look at each visitor
         for (nloc, nside) in neighbours {
@@ -247,7 +244,7 @@ pub fn part_one(input: &str) -> Option<u64> {
     // We don't need to do a ninth loop as we only need it for the key map.
     let costs = get_costs_for_recursive_maze(key, rmaze, &costs, sides);
 
-    return costs.get(&(key, Side::Left,Side::Right)).copied()
+    costs.get(&(key, Side::Left,Side::Right)).copied()
 }
 
 // Iterate over each maze and update the costs.
@@ -288,7 +285,7 @@ fn get_costs_for_recursive_maze(
             if start == *finish {
                 continue;
             }
-            let res = solve_recursive_maze(&rmaze, &costs, start, finish.clone());
+            let res = solve_recursive_maze(rmaze, costs, start, *finish);
             if let Some(v) = res {
                 recursive_results.insert((key, start.1, finish.1), v);
                 recursive_results.insert((key, finish.1, start.1), v);

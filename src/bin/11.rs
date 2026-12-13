@@ -1,8 +1,4 @@
-use std::{
-    collections::{HashMap, HashSet, btree_map::Values},
-    range::Range,
-    vec,
-};
+use std::vec;
 
 advent_of_code::solution!(11);
 
@@ -81,7 +77,7 @@ fn parse_line(line: &str) -> Inst {
         Inst::simple(true, first.parse().unwrap())
     };
 
-    if let Some(_) = line.next() {
+    if line.next().is_some() {
         let _ = line.next();
 
         let sign = match line.next().unwrap() {
@@ -127,7 +123,6 @@ fn find_intervals(target: i64, insts: &[Inst]) -> i64 {
     for inst in insts {
         let mut next_intervals = vec![];
         for (low, high) in intervals {
-
             // Apply the operation.
             let (a, b) = (inst.do_opposite(low), inst.do_opposite(high));
             // Account for a swap of low and high.
@@ -151,25 +146,24 @@ fn find_intervals(target: i64, insts: &[Inst]) -> i64 {
         // Now we merge all the intervals together, accounting for the fact that tuples merge first, then second.
         next_intervals.sort();
         intervals = combine_intervals(next_intervals);
-
     }
     // And finally, we add up all the numbers in between all the intervals.
-    let total = intervals.iter().map(|(a,b)| b-a +1).sum();
-    total
+    intervals.iter().map(|(a, b)| b - a + 1).sum()
+
 }
 
 // Just to help a function to combine sequences of intervals into the minimum possible number.
 // I think this could be a bit better.
-fn combine_intervals(inter: Vec<(i64,i64)>) ->Vec<(i64,i64)>{
-    if inter.len() < 2{
+fn combine_intervals(inter: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+    if inter.len() < 2 {
         return inter;
     }
     let mut res = vec![];
     let mut last = *inter.first().unwrap();
-    for item in inter.iter().skip(1){
-        if last.1 +1 >= item.0{
+    for item in inter.iter().skip(1) {
+        if last.1 + 1 >= item.0 {
             last = (last.0, item.1);
-        }else{
+        } else {
             res.push(last);
             last = *item;
         }
